@@ -54,6 +54,21 @@ POST /api/v1/messages
 - `html` is a string, max 1,000,000 chars.
 - `content` is the normal visible message text.
 
+## Sizing (`20e7f5ab76`)
+
+The serve endpoint injects a small script that reports the widget's content
+height to the parent via `postMessage({type:"zulip_widget_resize",height})`; the
+client sizes the iframe to fit the content, clamped between
+`--web-widget-min-height` (default `100px`) and `--web-widget-max-height`
+(default `70vh`). A drag handle lets the reader resize the height (per-view),
+and an expand button (shown only when content exceeds the cap) reveals the full
+widget inline, up to `--web-widget-maximize-height` (default `90vh`).
+
+- Resize messages are handled entirely client-side and never reach the
+  submessage transport — no new bot traffic.
+- Widgets that never report a size keep the legacy fixed `240px` height.
+- Sandbox and CSP are unchanged.
+
 ## Feedback protocol (what the AI agent must generate)
 
 - widget -> Zulip: `parent.postMessage(<any JSON>, "*")`
@@ -79,5 +94,5 @@ tools/run-tsc
   mojibake. Regression test: `test_serve_web_widget_utf8`.
 - Feedback is delivered as a DM to the bot; a dedicated `widget_event` bot
   trigger would be a cleaner long-term alternative.
-- HTML size limit and CSP are conservative; revisit if richer widgets need
-  network access (fonts, fetches).
+- CSP is conservative (`default-src 'none'`, images only); revisit if richer
+  widgets need network access (fonts, fetches).
