@@ -74,13 +74,36 @@ widget inline, up to `--web-widget-maximize-height` (default `90vh`).
   quirks mode where the body stretches to the iframe height, so content height
   could not be measured and the widget could never shrink.
 
+## Authoring
+
+See [`html-widget-skill.md`](html-widget-skill.md) — an agent-ready skill doc:
+when to use a widget, how to send it, a copy-paste template, the sandbox/CSP
+limits, the feedback protocol, the sizing rule (the injected reporter cannot
+shrink a widget — see Notes below), debugging, and a pre-send checklist.
+
+## Reply delivery (`95fbdcd2a3`, `e3d84410b5`)
+
+By default, each interaction is delivered as a message in the **same
+channel+topic as the widget**, mentioning the owning bot (the mention triggers
+its outgoing-webhook/embedded-bot handler, so it can reply in-thread). Widgets
+can override this per widget via `extra_data.reply_mode`:
+
+- `"thread"` (default) — reply in the widget's channel+topic.
+- `"dm"` — direct message to the owning bot.
+- `"none"` — no message (the bot can still poll the submessage API).
+
+Widgets in a direct message have no channel thread, so both modes fall back to a
+DM to the bot.
+
 ## Feedback protocol (what the AI agent must generate)
 
 - widget -> Zulip: `parent.postMessage(<any JSON>, "*")`
 - Zulip -> widget: `window.addEventListener("message", e => ...)`, receives
   `{"type":"interact","payload":...}` (your own and other users' interactions).
-- Bot receives each interaction as a DM containing
-  `{"type":"interact","payload":...}` (only when the widget message sender is a bot).
+- Bot receives each interaction as a message in the widget's thread
+  (mentioning it) by default, or per its `reply_mode` (thread/dm/none); the
+  message is sent from the interacting user, whose identity identifies who
+  answered.
 
 ## Tests
 
@@ -97,7 +120,15 @@ tools/run-tsc
   `X-Content-Type-Options: nosniff`, the browser will not sniff the encoding,
   and without an explicit charset any non-ASCII widget text renders as
   mojibake. Regression test: `test_serve_web_widget_utf8`.
-- Feedback is delivered as a DM to the bot; a dedicated `widget_event` bot
-  trigger would be a cleaner long-term alternative.
+- **Open bug: the injected sizing script cannot shrink a widget.** It measures
+  `Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)`,
+  and `documentElement.scrollHeight` is defined as *max(content, viewport)* —
+  inside an iframe the viewport is the iframe's own height. So a 90px widget in a
+  240px iframe measures 240, reports 240, and stays there; only growth works.
+  Dropping `documentElement` and measuring
+  `document.body.getBoundingClientRect().height` would fix it. Authors can work
+  around it today by reporting the height themselves (see the authoring guide).
+- A dedicated `widget_event` bot trigger would be a cleaner long-term
+  alternative to the current message-based delivery.
 - CSP is conservative (`default-src 'none'`, images only); revisit if richer
   widgets need network access (fonts, fetches).
