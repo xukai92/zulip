@@ -169,10 +169,11 @@ class WebWidgetTestCase(ZulipTestCase):
             result = self.client_post("/json/submessage", payload)
         self.assert_json_success(result)
 
-        # The bot that owns the widget should have received the interaction
-        # as a direct message from the interacting user.
+        # The interaction is delivered back to the widget's own thread
+        # (Verona), mentioning the bot so it is triggered.
         message = self.get_last_message()
         self.assertEqual(message.sender_id, hamlet.id)
-        self.assertEqual(message.recipient.type, Recipient.PERSONAL)
-        self.assertEqual(message.recipient.type_id, bot.id)
-        self.assertEqual(message.content, orjson.dumps(interaction).decode())
+        self.assertEqual(message.recipient.type, Recipient.STREAM)
+        self.assertEqual(message.subject, "test")
+        self.assertIn(f"@**{bot.full_name}**", message.content)
+        self.assertIn(orjson.dumps(interaction).decode(), message.content)

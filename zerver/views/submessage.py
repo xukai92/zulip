@@ -70,6 +70,7 @@ def process_submessage(
             transaction.on_commit(
                 lambda: notify_widget_bot(
                     bot=widget_bot,
+                    message=message,
                     interacting_user=user_profile,
                     interaction=content,
                 )
