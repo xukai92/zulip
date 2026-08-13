@@ -11,7 +11,13 @@ def serve_web_widget(request: HttpRequest, token: str) -> HttpResponse:
     except WebWidget.DoesNotExist:
         return HttpResponseNotFound()
 
-    response = HttpResponse(web_widget.html, content_type="text/html")
+    # The widget HTML is untrusted, AI-generated content with no wrapper
+    # document of our own, so we must declare its encoding explicitly: with
+    # `X-Content-Type-Options: nosniff` set below, the browser will not sniff
+    # the encoding, and without a declared charset UTF-8 text (e.g. any
+    # non-ASCII text) would be decoded with the default encoding and render as
+    # mojibake.
+    response = HttpResponse(web_widget.html, content_type="text/html; charset=utf-8")
 
     # The widget is untrusted, AI-generated HTML rendered by clients inside an
     # iframe with `sandbox="allow-scripts allow-forms allow-modals"` (notably

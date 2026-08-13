@@ -33,6 +33,26 @@ class WebWidgetTestCase(ZulipTestCase):
         result = self.client_get("/widgets/nonexistenttoken")
         self.assertEqual(result.status_code, 404)
 
+    def test_serve_web_widget_utf8(self) -> None:
+        # Non-ASCII widget text must not be served as mojibake: the response
+        # declares charset=utf-8 (required because nosniff disables browser
+        # encoding sniffing), and the UTF-8 bytes must round-trip exactly.
+        cordelia = self.example_user("cordelia")
+        message_id = self.send_stream_message(sender=cordelia, stream_name="Verona")
+        html = "<div>留哪些？</div>"
+
+        web_widget = WebWidget.objects.create(
+            realm_id=cordelia.realm_id,
+            message_id=message_id,
+            sender_id=cordelia.id,
+            html=html,
+        )
+
+        result = self.client_get(f"/widgets/{web_widget.token}")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result["Content-Type"], "text/html; charset=utf-8")
+        self.assertIn(html, result.content.decode("utf-8"))
+
     def test_html_widget_interaction(self) -> None:
         cordelia = self.example_user("cordelia")
         hamlet = self.example_user("hamlet")
