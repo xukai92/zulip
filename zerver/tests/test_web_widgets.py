@@ -177,3 +177,73 @@ class WebWidgetTestCase(ZulipTestCase):
         self.assertEqual(message.subject, "test")
         self.assertIn(f"@**{bot.full_name}**", message.content)
         self.assertIn(orjson.dumps(interaction).decode(), message.content)
+
+    def test_html_widget_interaction_none_mode(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        bot = self.create_test_bot("widgetbot", cordelia)
+
+        message_id = self.send_stream_message(sender=bot, stream_name="Verona")
+        SubMessage.objects.create(
+            sender=bot,
+            message_id=message_id,
+            msg_type="widget",
+            content=orjson.dumps(
+                {
+                    "widget_type": "html_widget",
+                    "extra_data": {"url": "/widgets/xyz", "reply_mode": "none"},
+                }
+            ).decode(),
+        )
+
+        self.login_user(hamlet)
+
+        interaction = {"type": "interact", "payload": {"answer": "yes"}}
+        payload = dict(
+            message_id=message_id,
+            msg_type="widget",
+            content=orjson.dumps(interaction).decode(),
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            result = self.client_post("/json/submessage", payload)
+        self.assert_json_success(result)
+
+        # reply_mode="none" must not post any message for the interaction.
+        self.assertEqual(self.get_last_message().id, message_id)
+
+    def test_html_widget_interaction_dm_mode(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        bot = self.create_test_bot("widgetbot", cordelia)
+
+        message_id = self.send_stream_message(sender=bot, stream_name="Verona")
+        SubMessage.objects.create(
+            sender=bot,
+            message_id=message_id,
+            msg_type="widget",
+            content=orjson.dumps(
+                {
+                    "widget_type": "html_widget",
+                    "extra_data": {"url": "/widgets/xyz", "reply_mode": "dm"},
+                }
+            ).decode(),
+        )
+
+        self.login_user(hamlet)
+
+        interaction = {"type": "interact", "payload": {"answer": "yes"}}
+        payload = dict(
+            message_id=message_id,
+            msg_type="widget",
+            content=orjson.dumps(interaction).decode(),
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            result = self.client_post("/json/submessage", payload)
+        self.assert_json_success(result)
+
+        # reply_mode="dm" delivers the interaction as a DM to the bot.
+        message = self.get_last_message()
+        self.assertEqual(message.sender_id, hamlet.id)
+        self.assertEqual(message.recipient.type, Recipient.PERSONAL)
+        self.assertEqual(message.recipient.type_id, bot.id)
+        self.assertEqual(message.content, orjson.dumps(interaction).decode())

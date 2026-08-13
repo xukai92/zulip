@@ -109,7 +109,7 @@ class WidgetContentTestCase(ZulipTestCase):
 
         expected_submessage_content = dict(
             widget_type="html_widget",
-            extra_data={"url": "/widgets/" + web_widget.token},
+            extra_data={"url": "/widgets/" + web_widget.token, "reply_mode": "thread"},
         )
         submessage = SubMessage.objects.get(message_id=message.id)
         self.assertEqual(submessage.msg_type, "widget")

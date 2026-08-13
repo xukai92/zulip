@@ -102,16 +102,20 @@ def notify_widget_bot(
     message: Message,
     interacting_user: UserProfile,
     interaction: str,
+    reply_mode: str,
 ) -> None:
-    """Deliver an html_widget interaction back to where the widget was sent.
+    """Deliver an html_widget interaction to the owning bot.
 
-    For a widget in a channel, the interaction is posted as a message in the
-    same channel+topic, mentioning the bot so its outgoing-webhook or
-    embedded-bot handler is triggered and can reply in the same thread. For a
-    widget in a direct message, we fall back to a direct message to the bot.
-    Must be called after the surrounding transaction commits.
+    With reply_mode="thread" (the default), the interaction is posted as a
+    message in the same channel+topic as the widget, mentioning the bot so its
+    outgoing-webhook or embedded-bot handler is triggered and can reply in the
+    same thread. With reply_mode="dm" it is sent as a direct message to the
+    bot. Widgets sent in a direct message have no channel thread to reply in,
+    so both modes fall back to a direct message to the bot. reply_mode="none"
+    means notify_widget_bot is not called at all. Must be called after the
+    surrounding transaction commits.
     """
-    if message.is_channel_message:
+    if reply_mode == "thread" and message.is_channel_message:
         stream = Stream.objects.get(id=message.recipient.type_id)
         internal_send_stream_message(
             sender=interacting_user,

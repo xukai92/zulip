@@ -12,7 +12,7 @@ from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import typed_endpoint
 from zerver.lib.validator import validate_poll_data, validate_todo_data
 from zerver.lib.web_widgets import validate_html_widget_interaction
-from zerver.lib.widget import get_widget_type
+from zerver.lib.widget import get_widget_reply_mode, get_widget_type
 from zerver.models import UserProfile
 
 
@@ -63,7 +63,8 @@ def process_submessage(
             raise JsonableError(error.message)
 
         widget_bot = message.sender
-        if widget_bot.is_bot:
+        reply_mode = get_widget_reply_mode(message_id=message.id)
+        if widget_bot.is_bot and reply_mode != "none":
             # Deliver the feedback to the bot that owns the widget, after the
             # transaction commits (so we don't nest a message send inside the
             # durable transaction while holding the message lock).
@@ -73,6 +74,7 @@ def process_submessage(
                     message=message,
                     interacting_user=user_profile,
                     interaction=content,
+                    reply_mode=reply_mode,
                 )
             )
 

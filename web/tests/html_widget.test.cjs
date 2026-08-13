@@ -90,3 +90,12 @@ run_test("nonsense resize heights are ignored", () => {
     w.send({type: "zulip_widget_resize", height: "bogus"});
     assert.equal(w.$iframe[0].style.height, "");
 });
+
+run_test("extra_data schema tolerates reply_mode", () => {
+    const parsed = html_widget.html_widget_extra_data_schema.parse({
+        url: "/widgets/x",
+        reply_mode: "none",
+    });
+    assert.equal(parsed.url, "/widgets/x");
+    assert.equal(parsed.reply_mode, undefined);
+});

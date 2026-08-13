@@ -469,6 +469,13 @@ def check_widget_content(widget_content: object) -> dict[str, Any]:
         if len(extra_data["html"]) > MAX_HTML_WIDGET_LENGTH:
             raise ValidationError("html_widget html field is too long")
 
+        if "reply_mode" in extra_data and extra_data["reply_mode"] not in (
+            "thread",
+            "dm",
+            "none",
+        ):
+            raise ValidationError("html_widget reply_mode must be one of: thread, dm, none")
+
         return widget_content
 
     raise ValidationError("unknown widget type: " + widget_type)

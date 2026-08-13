@@ -99,13 +99,14 @@ def do_widget_post_save_actions(send_request: SendMessageRequest) -> None:
         extra_data = widget_content["extra_data"]
 
     if widget_type == "html_widget":
+        reply_mode = extra_data.get("reply_mode", "thread")
         web_widget = WebWidget.objects.create(
             realm_id=send_request.message.realm_id,
             message_id=send_request.message.id,
             sender_id=send_request.message.sender_id,
             html=extra_data["html"],
         )
-        extra_data = {"url": "/widgets/" + web_widget.token}
+        extra_data = {"url": "/widgets/" + web_widget.token, "reply_mode": reply_mode}
 
     if widget_type:
         content = dict(
@@ -144,6 +145,32 @@ def get_widget_type(*, message_id: int) -> str | None:
         return data["widget_type"]
     except Exception:
         return None
+
+
+def get_widget_reply_mode(*, message_id: int) -> str:
+    """Return the html_widget's configured reply mode.
+
+    Defaults to "thread" for backward compatibility (widgets that predate the
+    reply_mode option, or that do not set it, deliver feedback in the widget's
+    own channel+topic).
+    """
+    submessage = (
+        SubMessage.objects.filter(
+            message_id=message_id,
+            msg_type="widget",
+        )
+        .only("content")
+        .first()
+    )
+
+    if submessage is None:
+        return "thread"
+
+    try:
+        data = json.loads(submessage.content)
+        return data.get("extra_data", {}).get("reply_mode", "thread")
+    except Exception:
+        return "thread"
 
 
 def is_widget_message(message: Message) -> bool:
