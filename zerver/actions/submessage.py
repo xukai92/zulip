@@ -1,5 +1,6 @@
 from django.utils.translation import gettext as _
 
+from zerver.actions.message_send import internal_send_private_message
 from zerver.actions.user_topics import do_set_user_topic_visibility_policy
 from zerver.lib.exceptions import JsonableError
 from zerver.lib.message import (
@@ -94,3 +95,23 @@ def do_add_submessage(
     target_user_ids = event_recipient_ids_for_action_on_messages([submessage.message])
 
     send_event_on_commit(realm, event, target_user_ids)
+
+
+def notify_widget_bot(
+    bot: UserProfile,
+    interacting_user: UserProfile,
+    interaction: str,
+) -> None:
+    """Deliver an html_widget interaction back to the bot that owns the widget.
+
+    The interaction (already JSON-encoded) is sent as a direct message from the
+    interacting user to the bot, so the bot's outgoing-webhook or embedded-bot
+    handler (typically an AI agent) receives it through the existing
+    message-triggered bot pipeline and can respond. This must be called after
+    the surrounding transaction commits.
+    """
+    internal_send_private_message(
+        sender=interacting_user,
+        recipient_user=bot,
+        content=interaction,
+    )

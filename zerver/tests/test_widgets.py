@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from zerver.lib.test_classes import ZulipTestCase
 from zerver.lib.validator import check_widget_content
 from zerver.lib.widget import get_widget_data, get_widget_type
-from zerver.models import SubMessage, UserProfile
+from zerver.models import SubMessage, UserProfile, WebWidget
 
 if TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as TestHttpResponse
@@ -59,6 +59,61 @@ class WidgetContentTestCase(ZulipTestCase):
         ]
 
         check_widget_content(obj)
+
+        assert_error(
+            dict(widget_type="html_widget", extra_data={}), "html_widget is missing html field"
+        )
+
+        assert_error(
+            dict(widget_type="html_widget", extra_data={"html": 5}),
+            "html_widget html field is not a string",
+        )
+
+        assert_error(
+            dict(widget_type="html_widget", extra_data={"html": "x" * 1_000_001}),
+            "html_widget html field is too long",
+        )
+
+        check_widget_content(dict(widget_type="html_widget", extra_data={"html": "<b>hi</b>"}))
+
+    def test_html_widget(self) -> None:
+        sender = self.example_user("cordelia")
+        stream_name = "Verona"
+        content = "does-not-matter"
+        html = "<button>hi</button>"
+
+        widget_content = dict(
+            widget_type="html_widget",
+            extra_data=dict(html=html),
+        )
+        check_widget_content(widget_content)
+
+        payload = dict(
+            type="stream",
+            to=orjson.dumps(stream_name).decode(),
+            topic="whatever",
+            content=content,
+            widget_content=orjson.dumps(widget_content).decode(),
+        )
+        result = self.api_post(sender, "/api/v1/messages", payload)
+        self.assert_json_success(result)
+
+        message = self.get_last_message()
+        self.assertEqual(message.content, content)
+
+        web_widget = WebWidget.objects.get(message_id=message.id)
+        self.assertEqual(web_widget.html, html)
+        self.assertEqual(web_widget.realm_id, message.realm_id)
+        self.assertEqual(web_widget.sender_id, sender.id)
+        self.assertNotEqual(web_widget.token, "")
+
+        expected_submessage_content = dict(
+            widget_type="html_widget",
+            extra_data={"url": "/widgets/" + web_widget.token},
+        )
+        submessage = SubMessage.objects.get(message_id=message.id)
+        self.assertEqual(submessage.msg_type, "widget")
+        self.assertEqual(orjson.loads(submessage.content), expected_submessage_content)
 
     def test_message_error_handling(self) -> None:
         sender = self.example_user("cordelia")

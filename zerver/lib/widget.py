@@ -3,7 +3,7 @@ import re
 from typing import Any
 
 from zerver.lib.message import SendMessageRequest
-from zerver.models import Message, SubMessage
+from zerver.models import Message, SubMessage, WebWidget
 
 
 def get_widget_data(content: str) -> tuple[str | None, Any]:
@@ -97,6 +97,15 @@ def do_widget_post_save_actions(send_request: SendMessageRequest) -> None:
         # so we can trust it here.
         widget_type = widget_content["widget_type"]
         extra_data = widget_content["extra_data"]
+
+    if widget_type == "html_widget":
+        web_widget = WebWidget.objects.create(
+            realm_id=send_request.message.realm_id,
+            message_id=send_request.message.id,
+            sender_id=send_request.message.sender_id,
+            html=extra_data["html"],
+        )
+        extra_data = {"url": "/widgets/" + web_widget.token}
 
     if widget_type:
         content = dict(

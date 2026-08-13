@@ -2,6 +2,8 @@ import * as z from "zod/mini";
 
 import * as blueslip from "./blueslip.ts";
 import * as channel from "./channel.ts";
+import {html_widget_extra_data_schema} from "./html_widget.ts";
+import type {HtmlWidgetOutboundData} from "./html_widget.ts";
 import type {MessageList} from "./message_list.ts";
 import * as message_store from "./message_store.ts";
 import type {Message} from "./message_store.ts";
@@ -42,6 +44,10 @@ const widget_data_event_schema = z.object({
         z.object({
             widget_type: z.literal("todo"),
             extra_data: todo_widget_extra_data_schema,
+        }),
+        z.object({
+            widget_type: z.literal("html_widget"),
+            extra_data: html_widget_extra_data_schema,
         }),
     ]),
 });
@@ -209,11 +215,11 @@ export function make_server_callback(
     message_id: number,
 ): (opts: {
     msg_type: string;
-    data: string | PollWidgetOutboundData | TodoWidgetOutboundData;
+    data: string | PollWidgetOutboundData | TodoWidgetOutboundData | HtmlWidgetOutboundData;
 }) => void {
     return function (opts: {
         msg_type: string;
-        data: string | PollWidgetOutboundData | TodoWidgetOutboundData;
+        data: string | PollWidgetOutboundData | TodoWidgetOutboundData | HtmlWidgetOutboundData;
     }) {
         const url = "/json/submessage";
 

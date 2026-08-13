@@ -272,6 +272,7 @@ from zerver.views.video_calls import (
     make_zoom_video_call,
     register_zoom_user,
 )
+from zerver.views.web_widgets import serve_web_widget
 from zerver.views.welcome_bot_custom_message import send_test_welcome_bot_custom_message
 from zerver.views.zephyr import webathena_kerberos_login
 from zproject import dev_urls
@@ -804,6 +805,12 @@ urls += [
     path("report/csp_violations", report_csp_violations),
 ]
 
+# Server-hosted HTML widgets (see zerver/models/web_widgets.py). The widget
+# HTML is served here and rendered by clients inside a sandboxed iframe;
+# interactive feedback flows back through the existing submessage transport.
+urls += [
+    path("widgets/<str:token>", serve_web_widget),
+]
 # Incoming webhook URLs
 # We don't create URLs for particular Git integrations here
 # because of generic one below

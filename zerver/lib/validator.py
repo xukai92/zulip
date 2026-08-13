@@ -409,6 +409,9 @@ def validate_select_field(var_name: str, field_data: str, value: object) -> str:
     return s
 
 
+MAX_HTML_WIDGET_LENGTH = 1_000_000
+
+
 def check_widget_content(widget_content: object) -> dict[str, Any]:
     if not isinstance(widget_content, dict):
         raise ValidationError("widget_content is not a dict")
@@ -455,6 +458,18 @@ def check_widget_content(widget_content: object) -> dict[str, Any]:
             return widget_content
 
         raise ValidationError("unknown zform type: " + extra_data["type"])
+
+    if widget_type == "html_widget":
+        if "html" not in extra_data:
+            raise ValidationError("html_widget is missing html field")
+
+        if not isinstance(extra_data["html"], str):
+            raise ValidationError("html_widget html field is not a string")
+
+        if len(extra_data["html"]) > MAX_HTML_WIDGET_LENGTH:
+            raise ValidationError("html_widget html field is too long")
+
+        return widget_content
 
     raise ValidationError("unknown widget type: " + widget_type)
 

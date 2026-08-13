@@ -2,6 +2,12 @@
     margin-bottom: var(--markdown-interelement-space-px);
 }
 
+.web-widget-iframe {
+    width: 100%;
+    min-height: 240px;
+    border: none;
+}
+
 .widget-choices {
     & ul {
         padding: 3px;

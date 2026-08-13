@@ -1,0 +1,111 @@
+from typing import TYPE_CHECKING
+
+import orjson
+
+from zerver.lib.test_classes import ZulipTestCase
+from zerver.models import Recipient, SubMessage, WebWidget
+
+if TYPE_CHECKING:
+    from django.test.client import _MonkeyPatchedWSGIResponse as TestHttpResponse
+
+
+class WebWidgetTestCase(ZulipTestCase):
+    def test_serve_web_widget(self) -> None:
+        cordelia = self.example_user("cordelia")
+        message_id = self.send_stream_message(sender=cordelia, stream_name="Verona")
+
+        web_widget = WebWidget.objects.create(
+            realm_id=cordelia.realm_id,
+            message_id=message_id,
+            sender_id=cordelia.id,
+            html="<button>hi</button>",
+        )
+
+        result = self.client_get(f"/widgets/{web_widget.token}")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.content, b"<button>hi</button>")
+        self.assertEqual(result["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(result["Referrer-Policy"], "no-referrer")
+        self.assertIn("frame-ancestors 'self'", result["Content-Security-Policy"])
+        self.assertIn("default-src 'none'", result["Content-Security-Policy"])
+
+    def test_serve_web_widget_missing(self) -> None:
+        result = self.client_get("/widgets/nonexistenttoken")
+        self.assertEqual(result.status_code, 404)
+
+    def test_html_widget_interaction(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        stream_name = "Verona"
+        message_id = self.send_stream_message(sender=cordelia, stream_name=stream_name)
+
+        # Simulate the widget declaration submessage that the message send
+        # path creates, so that get_widget_type resolves to "html_widget".
+        SubMessage.objects.create(
+            sender=cordelia,
+            message_id=message_id,
+            msg_type="widget",
+            content=orjson.dumps(
+                {"widget_type": "html_widget", "extra_data": {"url": "/widgets/xyz"}}
+            ).decode(),
+        )
+
+        self.login_user(hamlet)
+
+        def post_interaction(data: object) -> "TestHttpResponse":
+            payload = dict(
+                message_id=message_id,
+                msg_type="widget",
+                content=orjson.dumps(data).decode(),
+            )
+            return self.client_post("/json/submessage", payload)
+
+        result = post_interaction({"type": "interact", "payload": {"answer": "yes"}})
+        self.assert_json_success(result)
+
+        result = post_interaction({"type": "interact", "payload": "a string"})
+        self.assert_json_success(result)
+
+        result = post_interaction({"payload": {"answer": "yes"}})
+        self.assert_json_error(result, "type key is missing from html_widget interaction data")
+
+        result = post_interaction({"type": 5, "payload": {}})
+        self.assert_json_error(
+            result, 'html_widget interaction data["type"] is not a string'
+        )
+
+    def test_html_widget_interaction_notifies_bot(self) -> None:
+        cordelia = self.example_user("cordelia")
+        hamlet = self.example_user("hamlet")
+        bot = self.create_test_bot("widgetbot", cordelia)
+
+        # The bot sends a message carrying the html_widget declaration.
+        message_id = self.send_stream_message(sender=bot, stream_name="Verona")
+        SubMessage.objects.create(
+            sender=bot,
+            message_id=message_id,
+            msg_type="widget",
+            content=orjson.dumps(
+                {"widget_type": "html_widget", "extra_data": {"url": "/widgets/xyz"}}
+            ).decode(),
+        )
+
+        self.login_user(hamlet)
+
+        interaction = {"type": "interact", "payload": {"answer": "yes"}}
+        payload = dict(
+            message_id=message_id,
+            msg_type="widget",
+            content=orjson.dumps(interaction).decode(),
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            result = self.client_post("/json/submessage", payload)
+        self.assert_json_success(result)
+
+        # The bot that owns the widget should have received the interaction
+        # as a direct message from the interacting user.
+        message = self.get_last_message()
+        self.assertEqual(message.sender_id, hamlet.id)
+        self.assertEqual(message.recipient.type, Recipient.PERSONAL)
+        self.assertEqual(message.recipient.type_id, bot.id)
+        self.assertEqual(message.content, orjson.dumps(interaction).decode())

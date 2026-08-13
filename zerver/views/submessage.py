@@ -5,12 +5,13 @@ from django.http import HttpRequest, HttpResponse
 from django.utils.translation import gettext as _
 from pydantic import Json
 
-from zerver.actions.submessage import do_add_submessage, verify_submessage_sender
+from zerver.actions.submessage import do_add_submessage, notify_widget_bot, verify_submessage_sender
 from zerver.lib.exceptions import JsonableError
 from zerver.lib.message import access_message
 from zerver.lib.response import json_success
 from zerver.lib.typed_endpoint import typed_endpoint
 from zerver.lib.validator import validate_poll_data, validate_todo_data
+from zerver.lib.web_widgets import validate_html_widget_interaction
 from zerver.lib.widget import get_widget_type
 from zerver.models import UserProfile
 
@@ -54,6 +55,25 @@ def process_submessage(
             validate_todo_data(todo_data=widget_data, is_widget_author=is_widget_author)
         except ValidationError as error:
             raise JsonableError(error.message)
+
+    if widget_type == "html_widget":
+        try:
+            validate_html_widget_interaction(widget_data)
+        except ValidationError as error:
+            raise JsonableError(error.message)
+
+        widget_bot = message.sender
+        if widget_bot.is_bot:
+            # Deliver the feedback to the bot that owns the widget, after the
+            # transaction commits (so we don't nest a message send inside the
+            # durable transaction while holding the message lock).
+            transaction.on_commit(
+                lambda: notify_widget_bot(
+                    bot=widget_bot,
+                    interacting_user=user_profile,
+                    interaction=content,
+                )
+            )
 
     do_add_submessage(
         realm=user_profile.realm,
