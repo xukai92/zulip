@@ -23,7 +23,10 @@ class WebWidgetTestCase(ZulipTestCase):
 
         result = self.client_get(f"/widgets/{web_widget.token}")
         self.assertEqual(result.status_code, 200)
-        self.assertTrue(result.content.startswith(b"<button>hi</button>"))
+        content = result.content.decode("utf-8")
+        self.assertIn("<button>hi</button>", content)
+        # Widgets are served in standards mode so content height is measurable.
+        self.assertTrue(content.startswith("<!DOCTYPE html>"))
         self.assertEqual(result["X-Content-Type-Options"], "nosniff")
         self.assertEqual(result["Referrer-Policy"], "no-referrer")
         self.assertIn("frame-ancestors 'self'", result["Content-Security-Policy"])
@@ -75,6 +78,27 @@ class WebWidgetTestCase(ZulipTestCase):
         self.assertIn(html, content)
         self.assertIn("zulip_widget_resize", content)
         self.assertIn("parent.postMessage", content)
+
+    def test_serve_web_widget_full_document(self) -> None:
+        # If the author supplies a full document, we must not double-wrap it;
+        # our sizing script is injected before the closing </body> instead.
+        cordelia = self.example_user("cordelia")
+        message_id = self.send_stream_message(sender=cordelia, stream_name="Verona")
+        html = "<!DOCTYPE html><html><body><div>full</div></body></html>"
+
+        web_widget = WebWidget.objects.create(
+            realm_id=cordelia.realm_id,
+            message_id=message_id,
+            sender_id=cordelia.id,
+            html=html,
+        )
+
+        result = self.client_get(f"/widgets/{web_widget.token}")
+        self.assertEqual(result.status_code, 200)
+        content = result.content.decode("utf-8")
+        # The script must be injected inside <body>, before </body>.
+        self.assertLess(content.index("zulip_widget_resize"), content.index("</body>"))
+        self.assertLess(content.index("</body>"), content.index("</html>"))
 
     def test_html_widget_interaction(self) -> None:
         cordelia = self.example_user("cordelia")

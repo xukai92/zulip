@@ -68,6 +68,34 @@ WIDGET_RESIZE_SCRIPT = """\
 """
 
 
+def build_widget_document(html: str) -> str:
+    """Serve the author's HTML inside a minimal standards-mode document.
+
+    Widgets must render in standards mode: without a doctype they fall back to
+    quirks mode, where the body stretches to the iframe height, so the content
+    height cannot be measured (and can never shrink), breaking the auto-sizing
+    contract. If the author already supplied a full document, we instead inject
+    our sizing script just before its closing </body>.
+    """
+    lowered = html.lower()
+    if "<html" in lowered:
+        if "</body>" in lowered:
+            return html.replace("</body>", WIDGET_RESIZE_SCRIPT + "</body>", 1)
+        return html + WIDGET_RESIZE_SCRIPT
+    return (
+        "<!DOCTYPE html>\n"
+        "<html>\n"
+        "<head>\n"
+        '<meta charset="utf-8">\n'
+        "</head>\n"
+        "<body>\n"
+        + html
+        + "\n"
+        + WIDGET_RESIZE_SCRIPT
+        + "\n</body>\n</html>\n"
+    )
+
+
 @require_GET
 def serve_web_widget(request: HttpRequest, token: str) -> HttpResponse:
     try:
@@ -81,7 +109,9 @@ def serve_web_widget(request: HttpRequest, token: str) -> HttpResponse:
     # the encoding, and without a declared charset UTF-8 text (e.g. any
     # non-ASCII text) would be decoded with the default encoding and render as
     # mojibake.
-    response = HttpResponse(web_widget.html + WIDGET_RESIZE_SCRIPT, content_type="text/html; charset=utf-8")
+    response = HttpResponse(
+        build_widget_document(web_widget.html), content_type="text/html; charset=utf-8"
+    )
 
     # The widget is untrusted, AI-generated HTML rendered by clients inside an
     # iframe with `sandbox="allow-scripts allow-forms allow-modals"` (notably
