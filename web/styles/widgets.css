@@ -2,10 +2,66 @@
     margin-bottom: var(--markdown-interelement-space-px);
 }
 
+.web-widget {
+    position: relative;
+}
+
 .web-widget-iframe {
+    display: block;
     width: 100%;
-    min-height: 240px;
+    min-height: 240px; /* legacy default for widgets that never report a size */
     border: none;
+    /* Sizing knobs for html_widgets; overridable per-widget or per-theme. */
+    --web-widget-min-height: 100px;
+    --web-widget-max-height: 70vh;
+    --web-widget-maximize-height: 90vh;
+}
+
+/* Shown (by JS) only when the widget's content exceeds the max-height cap. */
+.web-widget-expand {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 1;
+    display: none;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border-zulip-button);
+    background-color: var(--color-background-zulip-button);
+    font-family: inherit;
+    font-size: inherit;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        border-color: var(--color-border-zulip-button-interactive);
+        background-color: var(--color-background-zulip-button-hover);
+    }
+}
+
+/* Reader drag handle to resize the widget's height. */
+.web-widget-resize-handle {
+    height: 8px;
+    cursor: ns-resize;
+    border-bottom: 2px solid transparent;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        transparent 45%,
+        var(--color-border-zulip-button) 45%,
+        var(--color-border-zulip-button) 55%,
+        transparent 55%,
+        transparent 100%
+    );
+    background-size: 8px 8px;
+    background-repeat: no-repeat;
+    background-position: center;
+    opacity: 0.4;
+
+    &:hover {
+        opacity: 0.8;
+    }
 }
 
 .widget-choices {

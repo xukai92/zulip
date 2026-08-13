@@ -3,6 +3,70 @@ from django.views.decorators.http import require_GET
 
 from zerver.models import WebWidget
 
+# Injected into every served widget document. The parent frame cannot read the
+# iframe's content height (the sandboxed iframe runs in an opaque origin), so
+# the widget reports it here; the client sizes the iframe locally. These
+# messages are handled entirely client-side and are never forwarded to the
+# submessage transport (so they generate no bot traffic).
+WIDGET_RESIZE_SCRIPT = """\
+<script>
+(function () {
+    "use strict";
+    var message_type = "zulip_widget_resize";
+    var last_height = -1;
+    var scheduled = false;
+
+    function current_height() {
+        var document_height = document.documentElement ? document.documentElement.scrollHeight : 0;
+        var body_height = document.body ? document.body.scrollHeight : 0;
+        return Math.max(document_height, body_height);
+    }
+
+    function report() {
+        scheduled = false;
+        var height = current_height();
+        if (height === last_height) {
+            return;
+        }
+        last_height = height;
+        parent.postMessage({type: message_type, height: height}, "*");
+    }
+
+    function schedule() {
+        if (scheduled) {
+            return;
+        }
+        scheduled = true;
+        if (typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(report);
+        } else {
+            report();
+        }
+    }
+
+    function start() {
+        if (document.body) {
+            var observer = new MutationObserver(schedule);
+            observer.observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                characterData: true,
+            });
+        }
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", start);
+    } else {
+        start();
+    }
+    window.addEventListener("load", schedule);
+    window.setInterval(schedule, 1000);
+})();
+</script>
+"""
+
 
 @require_GET
 def serve_web_widget(request: HttpRequest, token: str) -> HttpResponse:
@@ -17,7 +81,7 @@ def serve_web_widget(request: HttpRequest, token: str) -> HttpResponse:
     # the encoding, and without a declared charset UTF-8 text (e.g. any
     # non-ASCII text) would be decoded with the default encoding and render as
     # mojibake.
-    response = HttpResponse(web_widget.html, content_type="text/html; charset=utf-8")
+    response = HttpResponse(web_widget.html + WIDGET_RESIZE_SCRIPT, content_type="text/html; charset=utf-8")
 
     # The widget is untrusted, AI-generated HTML rendered by clients inside an
     # iframe with `sandbox="allow-scripts allow-forms allow-modals"` (notably

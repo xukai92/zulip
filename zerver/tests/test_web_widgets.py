@@ -23,7 +23,7 @@ class WebWidgetTestCase(ZulipTestCase):
 
         result = self.client_get(f"/widgets/{web_widget.token}")
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.content, b"<button>hi</button>")
+        self.assertTrue(result.content.startswith(b"<button>hi</button>"))
         self.assertEqual(result["X-Content-Type-Options"], "nosniff")
         self.assertEqual(result["Referrer-Policy"], "no-referrer")
         self.assertIn("frame-ancestors 'self'", result["Content-Security-Policy"])
@@ -52,6 +52,29 @@ class WebWidgetTestCase(ZulipTestCase):
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result["Content-Type"], "text/html; charset=utf-8")
         self.assertIn(html, result.content.decode("utf-8"))
+
+    def test_serve_web_widget_injects_resize_script(self) -> None:
+        # Every served widget must include the client-side height-reporting
+        # script (the parent frame cannot read the sandboxed iframe's content
+        # height, so the widget reports it via postMessage), while preserving
+        # the author's HTML verbatim.
+        cordelia = self.example_user("cordelia")
+        message_id = self.send_stream_message(sender=cordelia, stream_name="Verona")
+        html = "<div>hello</div>"
+
+        web_widget = WebWidget.objects.create(
+            realm_id=cordelia.realm_id,
+            message_id=message_id,
+            sender_id=cordelia.id,
+            html=html,
+        )
+
+        result = self.client_get(f"/widgets/{web_widget.token}")
+        self.assertEqual(result.status_code, 200)
+        content = result.content.decode("utf-8")
+        self.assertIn(html, content)
+        self.assertIn("zulip_widget_resize", content)
+        self.assertIn("parent.postMessage", content)
 
     def test_html_widget_interaction(self) -> None:
         cordelia = self.example_user("cordelia")
