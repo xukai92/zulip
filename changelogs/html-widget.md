@@ -1,7 +1,7 @@
 # html_widget widget type
 
 Added: 2026-08-13
-Branch: `11.6-dev` (commit `bcf1fb138e`), backported from `html-widget` on `main`.
+Branch: `11.6-dev` (base feature commit `bcf1fb138e`, backported from `html-widget` on `main`).
 
 ## What
 
@@ -72,6 +72,11 @@ tools/run-tsc
 
 ## Notes / follow-ups
 
+- **Charset fix (`f703018c10`)**: the serve endpoint must declare
+  `Content-Type: text/html; charset=utf-8`. Since the response sets
+  `X-Content-Type-Options: nosniff`, the browser will not sniff the encoding,
+  and without an explicit charset any non-ASCII widget text renders as
+  mojibake. Regression test: `test_serve_web_widget_utf8`.
 - Feedback is delivered as a DM to the bot; a dedicated `widget_event` bot
   trigger would be a cleaner long-term alternative.
 - HTML size limit and CSP are conservative; revisit if richer widgets need
