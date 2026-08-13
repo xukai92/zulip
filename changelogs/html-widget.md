@@ -68,6 +68,11 @@ widget inline, up to `--web-widget-maximize-height` (default `90vh`).
   submessage transport — no new bot traffic.
 - Widgets that never report a size keep the legacy fixed `240px` height.
 - Sandbox and CSP are unchanged.
+- **Standards-mode fix (`8580af413e`)**: widgets are served inside a minimal
+  `<!DOCTYPE html>` document (author full documents are detected and the sizing
+  script is injected before `</body>`). Without a doctype, widgets rendered in
+  quirks mode where the body stretches to the iframe height, so content height
+  could not be measured and the widget could never shrink.
 
 ## Feedback protocol (what the AI agent must generate)
 
